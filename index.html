@@ -442,8 +442,11 @@ function status(p,round=1){
   if(st.read || done || st.lecture) return "part";
   return "none";
 }
-const lecLabel=l=>{const m=String(l.lec||l).match(/(\d{4})-(\d{2})(上旬|中旬|下旬)/);return m?(+m[2])+"月"+m[3]:String(l.lec||l);};
-function lecDate(p){ const m=p.lec.match(/(\d{4})-(\d{2})(上旬|中旬|下旬)/); if(!m) return null; return m[1]+"-"+m[2]+"-"+({上旬:"01",中旬:"11",下旬:"21"}[m[3]]); }
+/* 教科書総まとめWeb講義の実際の配信日（TAC講義ページの「動画・音声配信日」2026-12-04確認）。
+   計画データの「○月上旬/中旬/下旬」を、該当する回の配信日に置き換える。ここにないもの（横断・法改正）は目安のまま（上旬＝1日、中旬＝11日、下旬＝21日）。 */
+const LEC_REL={"2026-10中旬":"2026-10-14","2026-10下旬":"2026-10-27","2026-11上旬":"2026-11-10","2026-11中旬":"2026-11-24","2026-12上旬":"2026-12-08","2026-12中旬":"2026-12-22","2027-01中旬":"2027-01-14","2027-01下旬":"2027-01-26","2027-02上旬":"2027-02-09","2027-02中旬":"2027-02-23"};
+const lecLabel=l=>{const k=String(l.lec||l), ex=LEC_REL[k]; if(ex) return (+ex.slice(5,7))+"/"+(+ex.slice(8)); const m=k.match(/(\d{4})-(\d{2})(上旬|中旬|下旬)/);return m?(+m[2])+"月"+m[3]:k;};
+function lecDate(p){ const ex=LEC_REL[p.lec]; if(ex) return ex; const m=p.lec.match(/(\d{4})-(\d{2})(上旬|中旬|下旬)/); if(!m) return null; return m[1]+"-"+m[2]+"-"+({上旬:"01",中旬:"11",下旬:"21"}[m[3]]); }
 function studyDaysBetween(a,b){ // a<b, 日曜を除く日数
   let n=0, d=parse(a); const e=parse(b); const sgn=d<=e?1:-1;
   if(sgn<0){ return -studyDaysBetween(b,a); }
@@ -974,11 +977,11 @@ function renderProg(){
       <div class="stat"><div class="lbl">視聴済み</div><div class="val">${L.watched.length}</div></div>
       <div class="stat"><div class="lbl">配信済みで未視聴</div><div class="val" style="color:${L.backlog.length?"var(--mid)":"var(--ok)"}">${L.backlog.length}</div></div>
       ${(()=>{ const r=L.backlog.reduce((a,l)=>a+durSec(l.key),0), n=L.backlog.filter(l=>!durSec(l.key)).length; return r?`<div class="stat"><div class="lbl">未視聴の残り時間</div><div class="val">${fmtMin(Math.round(r/60))}</div>${n?`<div class="muted" style="font-size:12px">時間未入力 ${n}本は含まず</div>`:""}</div>`:""; })()}</div>
-      ${nx?`<p class="muted" style="margin-top:8px">次の配信：${esc(nx.lec.slice(0,4))}年${esc(lecLabel(nx))}　${esc(grp[0].name.split(" ")[0])}ほか${grp.length}本</p>`:""}
+      ${nx?`<p class="muted" style="margin-top:8px">次の配信：${esc(nx.lec.slice(0,4))}年${esc(LEC_REL[nx.lec]?(+LEC_REL[nx.lec].slice(5,7))+"月"+(+LEC_REL[nx.lec].slice(8))+"日":lecLabel(nx))}　${esc(grp[0].name.split(" ")[0])}ほか${grp.length}本</p>`:""}
       <div class="row" style="gap:6px;margin-top:8px"><span class="muted">視聴日</span><input type="date" id="lecDay" value="${LEC_DAY||t}" max="${t}" style="width:auto${LEC_DAY?";border-color:var(--mid)":""}">${LEC_DAY?`<span class="chip mid">今日以外の日付</span>`:""}<span class="muted">（「視聴済みにする」で記録される日。講義時間はこの日の学習時間に足されます）</span></div>
       <div class="loglist" style="margin-top:6px">${L.released.length?L.released.map(row).join(""):`<p class="muted">まだ配信された講義はありません。</p>`}</div>
       ${L.upcoming.length?`<details style="margin-top:8px"><summary class="muted">これから配信される講義（${L.upcoming.length}本）</summary><div class="loglist">${L.upcoming.map(row).join("")}</div></details>`:""}
-      <p class="muted">「視聴済みにする」を押しても行は消えず、その場で「✓ 視聴」に変わります。配信日は上旬＝1日、中旬＝11日、下旬＝21日として判定した目安で、その日を過ぎたものを「配信中」と表示します。講義時間が入っている講義は、視聴日の学習時間に自動で足されます（取消すと戻ります）。</p></div>`; }
+      <p class="muted">「視聴済みにする」を押しても行は消えず、その場で「✓ 視聴」に変わります。配信日は第1〜10回がTACの講義ページの配信日、横断・法改正は目安（上旬＝1日、中旬＝11日、下旬＝21日）で、配信日を迎えたものを「配信中」と表示します。講義時間が入っている講義は、視聴日の学習時間に自動で足されます（取消すと戻ります）。</p></div>`; }
   $("#v-prog").innerHTML=h;
   { const c=limbAccCard(); if(c){ const cards=$("#v-prog").querySelectorAll(".card"); if(cards[0]) cards[0].insertAdjacentHTML("afterend",c); } }
 }
@@ -1000,7 +1003,7 @@ function monthFlowCard(t){
     const subjHtml = subj.length? "1周目："+subj.join("") : esc(M.subj||"");
     // 講義（配信目安の月で集計）
     const lg={}; for(const l of L){ const d=lecDate(l); if(!d||d.slice(0,7)!==ym) continue;
-      const g=l.sec?PLAN.find(p=>p.id===l.sec).s:l.name; (lg[g]=lg[g]||{n:0,w:0,j:[]}); const jj=(l.lec.match(/(上旬|中旬|下旬)/)||[""])[0]; if(!lg[g].j.includes(jj)) lg[g].j.push(jj); lg[g].n++; if(S.lecW[l.key]) lg[g].w++; }
+      const g=l.sec?PLAN.find(p=>p.id===l.sec).s:l.name; (lg[g]=lg[g]||{n:0,w:0,j:[]}); const jj=LEC_REL[l.lec]?lecLabel(l):(l.lec.match(/(上旬|中旬|下旬)/)||[""])[0]; if(!lg[g].j.includes(jj)) lg[g].j.push(jj); lg[g].n++; if(S.lecW[l.key]) lg[g].w++; }
     const lecHtml=Object.entries(lg).map(([g,v])=>`<span class="sj">${esc(g)}${v.n>1?" "+v.n+"本":""}（${v.j.join("・")}）${v.w?(v.w>=v.n?" ✓":" "+v.w+"本視聴"):""}</span>`).join("");
     const ev=R.ms.filter(m=>m.d.slice(0,7)===ym).map(m=>`${esc(m.approx?m.approx.replace(/^\d+月/,"").replace(/^末$/,"月末"):md(m.d))} ${esc(m.t)}`).join("／");
     return `<div class="mon ${st}"><div class="ml">${mNum}月<small>${ym.slice(0,4)}</small></div><div style="flex:1">
@@ -1070,7 +1073,7 @@ function timeRows(){
     rows.push([d,S.minByDate[d]||0,S.lecMinByDate[d]||"",S.times.filter(e=>e.date===d&&e.from).map(e=>e.from+"-"+e.to).join(" "),ls_.flatMap(e=>(e.items||[]).map(it=>{const q=PLAN.find(x=>x.id==it.sec);return q.s+"Sec"+q.k+(it.read?"教科書":"")+(it.lecture?"講義":"")+(Object.keys(it.probs||{}).length?"問題"+Object.keys(it.probs).length:"")})).join(" "),ls_.map(e=>e.memo).filter(Boolean).join("／")]); }
   return rows;
 }
-function lecRows(){ const L=lecSummary(); return [["講義","配信","講義時間","視聴日"],...L.L.map(l=>[l.name,(l.rel&&l.rel<=todayIso())?"配信中":l.lec,fmtDur(durSec(l.key)),l.watched||""])]; }
+function lecRows(){ const L=lecSummary(); return [["講義","配信","講義時間","視聴日"],...L.L.map(l=>[l.name,(l.rel&&l.rel<=todayIso())?"配信中":(LEC_REL[l.lec]||l.lec),fmtDur(durSec(l.key)),l.watched||""])]; }
 function expProb(){ download("演習記録_"+todayIso()+".csv",probRows()); }
 function expTime(){ download("学習時間_"+todayIso()+".csv",timeRows()); }
 function expLec(){ download("講義視聴_"+todayIso()+".csv",lecRows()); }
