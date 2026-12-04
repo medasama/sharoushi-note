@@ -403,11 +403,22 @@ function derive(){
     if(e.t==="day") for(const it of e.items||[]){ if((it.round||1)!==1) continue; const k="s"+it.sec;
       if(it.lecture && !lecW[k]) lecW[k]=e.date; else if(it.lecture===false){ delete lecW[k]; delete lecEv[k]; } }
     if(e.t==="lec"){ lecW[e.key]=e.date; lecEv[e.key]=e.id; } }
-  S={logs,minByDate,sec,lecW,lecEv,times};
+  const lecSecByDate={};
+  for(const [k,d] of Object.entries(lecW)){ const sc=durSec(k); if(sc) lecSecByDate[d]=(lecSecByDate[d]||0)+sc; }
+  const lecMinByDate={};
+  for(const [d,sc] of Object.entries(lecSecByDate)){ const m=Math.round(sc/60); lecMinByDate[d]=m; minByDate[d]=(minByDate[d]||0)+m; }
+  S={logs,minByDate,sec,lecW,lecEv,times,lecMinByDate};
 }
 const secState=(id,round=1)=>{ const st=S.sec[round+":"+id]||{read:null,lecture:null,marks:{}}; if(round===1 && !st.lecture && S.lecW["s"+id]) return {...st,lecture:S.lecW["s"+id]}; return st; };
 const LECX=[{key:"x:g1",name:"第1回 ガイダンス",lec:"2026-10中旬"},{key:"x:end",name:"第10回 直前期に向けて",lec:"2027-02中旬"},{key:"x:oudan",name:"横断対策Web講義（約150分）",lec:"2027-03中旬"},{key:"x:hk1",name:"法改正・統計白書対策Web講義①（約150分）",lec:"2027-06下旬"},{key:"x:hk2",name:"法改正・統計白書対策Web講義②（約150分）",lec:"2027-07上旬"}];
-const lectureList=()=>[LECX[0],...PLAN.map(p=>({key:"s"+p.id,name:p.s+" Sec"+p.k+" "+p.t,lec:p.lec,sec:p.id})),...LECX.slice(1)];
+/* 講義時間（TAC講義ページのチャプター表示の時間）。キー：s+PLANのid、科目の導入は i:科目、それ以外は LECX の key。
+   値は "時:分:秒" か "分:秒"。未入力の講義は時間なし（学習時間にも足さない）。導入は時間を入れた科目だけ一覧に出る。 */
+const LECDUR={
+  "i:労基":"0:02:05","s1":"0:20:17","s2":"0:28:05","s3":"0:13:51","s4":"0:15:11","s5":"0:16:35","s6":"0:12:17","s7":"0:06:37","s8":"0:09:47","s9":"0:11:33","s10":"0:11:50"
+};
+const durSec=key=>{ const v=LECDUR[key]; if(!v) return 0; return v.split(":").map(Number).reduce((a,x)=>a*60+x,0); };
+const fmtDur=sec=>{ if(!sec) return ""; const h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), x=sec%60; return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0"); };
+const lectureList=()=>[LECX[0],...PLAN.flatMap(p=>{ const r=[]; if(p.k===1 && LECDUR["i:"+p.s]) r.push({key:"i:"+p.s,name:p.s+" 導入",lec:p.lec}); r.push({key:"s"+p.id,name:p.s+" Sec"+p.k+" "+p.t,lec:p.lec,sec:p.id}); return r; }),...LECX.slice(1)];
 function lecSummary(){ const t=todayIso(), L=lectureList().map(l=>({...l,rel:lecDate(l),watched:S.lecW[l.key]||null}));
   const released=L.filter(l=>l.rel&&l.rel<=t); return {L,released,watched:L.filter(l=>l.watched),backlog:released.filter(l=>!l.watched),upcoming:L.filter(l=>!(l.rel&&l.rel<=t))}; }
 function judge(m){
@@ -473,7 +484,7 @@ function secLine(p,withBtn=true){
   return `<div class="sec s-${stt}">${badge}<div class="main">
     <div class="ttl">${esc(p.s)} Sec${p.k}　${esc(p.t)}</div>
     <div class="muted">教科書 p.${p.p0}〜${p.p1}（${p.pg}p）／問題 問${p.q0}${p.q1>p.q0?"〜"+p.q1:""}（${qn(p)}問）／予定 ${jdate(p.d0).replace(/（.）/,"")}${p.d1!==p.d0?"〜"+jdate(p.d1).replace(/（.）/,""):""}</div>
-    <div class="steps">${step(!!st.read,false,"教科書",st.read?"読んだ "+md(st.read):"まだ（押すと済）","read")}${step(lecOk,false,"講義",lecOk?"見た "+md(st.lecture):(lecRel?"配信済み・まだ":esc(lecLabel(p))+"配信")+"（押すと済）","lecture")}<button class="stp tg ${done>=qn(p)?"ok":done>0?"part":""}" data-inl="${p.id}" title="押すと問題の入力欄が開きます"><span class="ic">${done>=qn(p)?"✓":done>0?"…":""}</span><span><b>問題</b><small>${done} / ${qn(p)}問${done&&done<qn(p)?"（あと"+(qn(p)-done)+"問）":""}${open?"":"（押すと入力）"}</small></span></button></div>
+    <div class="steps">${step(!!st.read,false,"教科書",st.read?"読んだ "+md(st.read):"まだ（押すと済）","read")}${step(lecOk,false,"講義",lecOk?"見た "+md(st.lecture):(lecRel?"配信中・まだ":esc(lecLabel(p))+"配信")+"（押すと済）","lecture")}<button class="stp tg ${done>=qn(p)?"ok":done>0?"part":""}" data-inl="${p.id}" title="押すと問題の入力欄が開きます"><span class="ic">${done>=qn(p)?"✓":done>0?"…":""}</span><span><b>問題</b><small>${done} / ${qn(p)}問${done&&done<qn(p)?"（あと"+(qn(p)-done)+"問）":""}${open?"":"（押すと入力）"}</small></span></button></div>
     ${lecRel&&!lecOk?`<div style="margin-top:6px">${lecLink("▶ このSectionの講義を見る（TACの講義ページ）")}</div>`:""}
     ${open?inlineHtml(p):""}
   </div>${withBtn?`<button class="btn small ${open?"ghost":""}" data-inl="${p.id}">${open?"閉じる":"問題を記録"}</button>`:""}</div>`;
@@ -683,7 +694,7 @@ function weekTimeCard(sel){
 }
 function timeCard(date,pre){
   return `<div class="card"><h2>この日の学習時間 <span class="muted" style="font-weight:400">日ごとの合計で記録（Sectionとは別）</span></h2>
-    <div class="row"><div class="stat" style="flex:0 1 200px"><div class="lbl">${jdate(date)}の合計</div><div class="val">${fmtMin(S.minByDate[date])}</div></div>
+    <div class="row"><div class="stat" style="flex:0 1 200px"><div class="lbl">${jdate(date)}の合計</div><div class="val">${fmtMin(S.minByDate[date])}</div>${S.lecMinByDate[date]?`<div class="muted" style="font-size:12px">うち講義 ${fmtMin(S.lecMinByDate[date])}（自動）</div>`:""}</div>
     <div class="row" style="gap:6px"><input type="number" id="${pre}min" min="0" step="5" inputmode="numeric" placeholder="例：120" style="width:110px"><span>分</span>
     <button class="btn small" data-addtime="${pre}" data-date="${date}">追加</button></div></div>
     <p class="muted">勉強が終わったら、その日の分をまとめて入れてください。何回かに分けて足しても大丈夫です。間違えたら下の一覧の「取消」で消せます。</p></div>`;
@@ -859,9 +870,14 @@ async function voidEv(id){
   try{ await store.add(ev); EVENTS.push(ev); derive(); REC.draft=null; toast("取り消しました"); renderAll(); writeFiles(false); }catch(e){ toast("取消に失敗しました"); }
 }
 
+let LEC_DAY=null; // 講義一覧で選んだ視聴日（再描画しても保つ。読み込み直すと今日に戻る）
 async function lecWatch(key){
-  const ev={t:"lec",id:uid(),ts:Date.now(),date:todayIso(),key};
-  try{ await store.add(ev); EVENTS.push(ev); derive(); toast("視聴済みにしました"); renderAll(); writeFiles(false); }catch(e){ toast("保存に失敗しました"); }
+  const el=$("#lecDay"), t=todayIso(); let date=(el&&el.value)||t;
+  if(date>t){ toast("先の日付は選べません"); return; }
+  LEC_DAY=date===t?null:date;
+  const ev={t:"lec",id:uid(),ts:Date.now(),date,key};
+  const sc=durSec(key);
+  try{ await store.add(ev); EVENTS.push(ev); derive(); toast("視聴済みにしました（"+(+date.slice(5,7))+"/"+(+date.slice(8))+(sc?"・学習時間に"+fmtMin(Math.round(sc/60))+"を追加":"")+"）"); renderAll(); writeFiles(false); }catch(e){ toast("保存に失敗しました"); }
 }
 function weekStart(d){ const x=new Date(d); const w=(x.getDay()+6)%7; x.setDate(x.getDate()-w); return x; }
 /* ===== 科目ごとの取り組み（科目の一覧＋開くとSectionごとの中身） ===== */
@@ -949,18 +965,20 @@ function renderProg(){
   h+=`</div><div class="legend"><span style="--c:var(--none)">未着手</span><span style="--c:var(--part)">途中</span><span style="--c:var(--done)">完了（教科書＋全問題）</span><span style="--c:var(--none);--b:var(--late)">予定日を過ぎて未完了</span></div></div>`;
   { const L=lecSummary(); const nx=L.upcoming[0];
     const grp=nx?L.upcoming.filter(l=>l.lec===nx.lec):[];
-    const row=l=>{ const w=S.lecW[l.key];
-      return `<div><span style="flex:1">${w?"✓ ":""}${esc(l.name)}</span>${lecDate(l)&&lecDate(l)<=t?lecLink():""}<span class="muted">${esc(lecLabel(l))}配信</span>${
+    const row=l=>{ const w=S.lecW[l.key], rel=lecDate(l)&&lecDate(l)<=t, d=fmtDur(durSec(l.key));
+      return `<div><span style="flex:1">${w?"✓ ":""}${esc(l.name)}</span>${d?`<span class="muted" style="font-variant-numeric:tabular-nums">${d}</span>`:""}${rel?lecLink():""}${rel?`<span class="chip mid">配信中</span>`:`<span class="muted">${esc(lecLabel(l))}配信</span>`}${
         w?`<span class="chip ok">${w.slice(5).replace("-","/")} 視聴</span>${S.lecEv[l.key]?`<button class="btn ghost small" data-void="${S.lecEv[l.key]}">取消</button>`:`<span class="muted" title="記録画面のチェックで登録した分は、その日の記録の取消で戻せます">（記録画面）</span>`}`
          :`<button class="btn small" data-lecwatch="${l.key}">視聴済みにする</button>`}</div>`; };
     h+=`<div class="card" id="lecCard"><h2>講義</h2><div class="row">
       <div class="stat"><div class="lbl">配信済み（目安）</div><div class="val">${L.released.length}/${L.L.length}</div></div>
       <div class="stat"><div class="lbl">視聴済み</div><div class="val">${L.watched.length}</div></div>
-      <div class="stat"><div class="lbl">配信済みで未視聴</div><div class="val" style="color:${L.backlog.length?"var(--mid)":"var(--ok)"}">${L.backlog.length}</div></div></div>
+      <div class="stat"><div class="lbl">配信済みで未視聴</div><div class="val" style="color:${L.backlog.length?"var(--mid)":"var(--ok)"}">${L.backlog.length}</div></div>
+      ${(()=>{ const r=L.backlog.reduce((a,l)=>a+durSec(l.key),0), n=L.backlog.filter(l=>!durSec(l.key)).length; return r?`<div class="stat"><div class="lbl">未視聴の残り時間</div><div class="val">${fmtMin(Math.round(r/60))}</div>${n?`<div class="muted" style="font-size:12px">時間未入力 ${n}本は含まず</div>`:""}</div>`:""; })()}</div>
       ${nx?`<p class="muted" style="margin-top:8px">次の配信：${esc(nx.lec.slice(0,4))}年${esc(lecLabel(nx))}　${esc(grp[0].name.split(" ")[0])}ほか${grp.length}本</p>`:""}
+      <div class="row" style="gap:6px;margin-top:8px"><span class="muted">視聴日</span><input type="date" id="lecDay" value="${LEC_DAY||t}" max="${t}" style="width:auto${LEC_DAY?";border-color:var(--mid)":""}">${LEC_DAY?`<span class="chip mid">今日以外の日付</span>`:""}<span class="muted">（「視聴済みにする」で記録される日。講義時間はこの日の学習時間に足されます）</span></div>
       <div class="loglist" style="margin-top:6px">${L.released.length?L.released.map(row).join(""):`<p class="muted">まだ配信された講義はありません。</p>`}</div>
       ${L.upcoming.length?`<details style="margin-top:8px"><summary class="muted">これから配信される講義（${L.upcoming.length}本）</summary><div class="loglist">${L.upcoming.map(row).join("")}</div></details>`:""}
-      <p class="muted">「視聴済みにする」を押しても行は消えず、その場で「✓ 視聴」に変わります。配信日は上旬＝1日、中旬＝11日、下旬＝21日として判定した目安です。</p></div>`; }
+      <p class="muted">「視聴済みにする」を押しても行は消えず、その場で「✓ 視聴」に変わります。配信日は上旬＝1日、中旬＝11日、下旬＝21日として判定した目安で、その日を過ぎたものを「配信中」と表示します。講義時間が入っている講義は、視聴日の学習時間に自動で足されます（取消すと戻ります）。</p></div>`; }
   $("#v-prog").innerHTML=h;
   { const c=limbAccCard(); if(c){ const cards=$("#v-prog").querySelectorAll(".card"); if(cards[0]) cards[0].insertAdjacentHTML("afterend",c); } }
 }
@@ -1046,13 +1064,13 @@ function probRows(){
   return rows;
 }
 function timeRows(){
-  const rows=[["日付","学習時間（分）","タイマーの時間帯","その日に記録した内容（時間の内訳ではない）","メモ"]];
+  const rows=[["日付","学習時間（分）","うち講義（分）","タイマーの時間帯","その日に記録した内容（時間の内訳ではない）","メモ"]];
   const dates=[...new Set([...Object.keys(S.minByDate),...S.logs.map(e=>e.date)])].sort();
   for(const d of dates){ const ls_=S.logs.filter(e=>e.date===d);
-    rows.push([d,S.minByDate[d]||0,S.times.filter(e=>e.date===d&&e.from).map(e=>e.from+"-"+e.to).join(" "),ls_.flatMap(e=>(e.items||[]).map(it=>{const q=PLAN.find(x=>x.id==it.sec);return q.s+"Sec"+q.k+(it.read?"教科書":"")+(it.lecture?"講義":"")+(Object.keys(it.probs||{}).length?"問題"+Object.keys(it.probs).length:"")})).join(" "),ls_.map(e=>e.memo).filter(Boolean).join("／")]); }
+    rows.push([d,S.minByDate[d]||0,S.lecMinByDate[d]||"",S.times.filter(e=>e.date===d&&e.from).map(e=>e.from+"-"+e.to).join(" "),ls_.flatMap(e=>(e.items||[]).map(it=>{const q=PLAN.find(x=>x.id==it.sec);return q.s+"Sec"+q.k+(it.read?"教科書":"")+(it.lecture?"講義":"")+(Object.keys(it.probs||{}).length?"問題"+Object.keys(it.probs).length:"")})).join(" "),ls_.map(e=>e.memo).filter(Boolean).join("／")]); }
   return rows;
 }
-function lecRows(){ const L=lecSummary(); return [["講義","配信（目安）","視聴日"],...L.L.map(l=>[l.name,l.lec,l.watched||""])]; }
+function lecRows(){ const L=lecSummary(); return [["講義","配信","講義時間","視聴日"],...L.L.map(l=>[l.name,(l.rel&&l.rel<=todayIso())?"配信中":l.lec,fmtDur(durSec(l.key)),l.watched||""])]; }
 function expProb(){ download("演習記録_"+todayIso()+".csv",probRows()); }
 function expTime(){ download("学習時間_"+todayIso()+".csv",timeRows()); }
 function expLec(){ download("講義視聴_"+todayIso()+".csv",lecRows()); }
