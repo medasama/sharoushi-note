@@ -212,6 +212,7 @@ button.stp{font:inherit;text-align:left;cursor:pointer}button.stp:hover{border-c
 .lb.o:not(.on){color:color-mix(in srgb,var(--ok) 45%,transparent)}.lb.t:not(.on){color:color-mix(in srgb,var(--mid) 45%,transparent)}.lb.x:not(.on){color:color-mix(in srgb,var(--ng) 45%,transparent)}
 .lt-box{background:var(--ng-soft);border-radius:10px;padding:10px 12px;margin-bottom:12px}
 .lt-box h3,.lt-today{font-size:14px;margin:0 0 6px}
+.lt-btns{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .lt-box .lt-row{border-top-color:color-mix(in srgb,var(--ng) 20%,transparent)}
 .lt-row{display:flex;gap:12px;align-items:center;border-top:1px solid var(--line);padding:9px 0}
 .lt-row:first-of-type{border-top:0}
@@ -512,7 +513,7 @@ function lateCard(real){
     const ld=lecDate(p); const lec=!st.lecture&&ld&&ld<=real?`<span class="muted">講義もまだ</span>`:"";
     return `<div class="lt-row"><div class="lt-d"><b>${md(p.d0)}${p.d1!==p.d0?"〜"+md(p.d1):""}</b><small>${days}日遅れ</small></div>
       <div class="lt-m"><div><b>${esc(p.s)} Sec${p.k}</b> <span class="muted">${esc(p.t)}</span></div><div class="lt-p">残り：${parts.join("　")} ${lec}</div></div>
-      <button class="btn small ${INL===p.id?"ghost":""}" data-inl="${p.id}">${INL===p.id?"閉じる":"問題を記録"}</button></div>${INL===p.id&&REC.draft&&REC.draft.sec===p.id?inlineHtml(p):""}`; }).join("");
+      <div class="lt-btns">${!st.read?`<button class="btn small" data-tg="read" data-sec="${p.id}" data-on="0" title="押すと教科書を済にします（今日の日付で記録）">教科書を済にする</button>`:""}${miss.length||INL===p.id?`<button class="btn small ${INL===p.id?"ghost":""}" data-inl="${p.id}">${INL===p.id?"閉じる":"問題を記録"}</button>`:""}</div></div>${INL===p.id&&REC.draft&&REC.draft.sec===p.id?inlineHtml(p):""}`; }).join("");
   return `<div id="lateCard" class="lt-box"><h3>遅れている分 <span class="chip ng">${late.length} Section</span></h3>
     <p class="muted" style="margin:0 0 4px">合計：${pg?"教科書 "+pg+"ページ・":""}問題 ${qs}問。予定日の古い順（講義は遅れに数えていません）。</p>${rows}</div>`;
 }
